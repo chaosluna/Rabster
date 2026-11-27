@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, Settings, Server, Sparkles } from 'lucide-react';
+import { fetchQuotas, loadSettings, saveSettings } from './api';
+import { QuotaCard } from './components/QuotaCard';
+import { SettingsModal } from './components/SettingsModal';
+import { AppSettings, QuotaItem } from './types';
+import './App.css';
+
+export default function App() {
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [quotas, setQuotas] = useState<QuotaItem[]>([]);
+  const [isDemo, setIsDemo] = useState<boolean>(settings.demoMode);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+
+  const touchStartY = useRef<number | null>(null);
+
+  const loadData = useCallback(
+    async (refresh = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await fetchQuotas(settings, refresh);
+        setQuotas(result.quotas);
+        setIsDemo(result.isDemo);
+        setLastUpdated(new Date());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load quotas');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [settings],
+  );
+
+  useEffect(() => {
+    loadData(false);
+  }, [loadData]);
+
+  const handleSaveSettings = (next: AppSettings) => {
+    saveSettings(next);
+    setSettings(next);
+    setSettingsOpen(false);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY === 0) {
+      touchStartY.current = e.touches[0].clientY;
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartY.current === null) return;
+    const delta = e.changedTouches[0].clientY - touchStartY.current;
+    touchStartY.current = null;
+    if (delta > 72 && !loading) {
+      loadData(true);
+    }
+  };
+
+  return (
+    <div
+      className="app-shell"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <header className="app-header">
+        <div className="brand">
+          <div className="brand-title-row">
+            <h1>Rabster</h1>
+            {isDemo ? (
+              <span className="mode-pill mode-demo">
+                <Sparkles size={12} /> Demo Mode
+              </span>
+            ) : (
+              <span className="mode-pill mode-live">
+                <Server size={12} /> Live
+              </span>
+            )}
+          </div>
+          <p className="subtitle">
+            {lastUpdated
+              ? `Updated ${lastUpdated.toLocaleTimeString()}`
+              : 'AI Quota Monitor'}
+          </p>
+        </div>
+
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => loadData(true)}
+            disabled={loading}
+            aria-label="Refresh quotas"
+          >
+            <RefreshCw size={16} className={loading ? 'spin' : ''} />
+            <span className="hide-xs">{loading ? 'Refreshing...' : 'Refresh'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+          >
+            <Settings size={16} />
+            <span className="hide-xs">Settings</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="dashboard-main">
+        {error && (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setSettingsOpen(true)}>
+              Check Settings
+            </button>
+          </div>
+        )}
+
+        {!loading && quotas.length === 0 && !error ? (
+          <div className="empty-state">
+            <p>No quota data available.</p>
+            <button type="button" className="btn-primary" onClick={() => loadData(true)}>
+              Refresh
+            </button>
+          </div>
+        ) : (
+          <section className="quota-grid" aria-label="Quota cards">
+            {quotas.map((item, idx) => (
+              <QuotaCard key={item.id ?? `${item.platform}-${idx}`} item={item} />
+            ))}
+          </section>
+        )}
+      </main>
+
+      {settingsOpen && (
+        <SettingsModal
+          settings={settings}
+          onSave={handleSaveSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
