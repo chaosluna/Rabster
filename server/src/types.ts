@@ -36,4 +36,5 @@ export interface QuotaProvider {
   readonly id: string;
   readonly name: string;
   fetchQuota(): Promise<QuotaItem>;
+  fetchAllQuotas?(): Promise<QuotaItem[]>;
 }

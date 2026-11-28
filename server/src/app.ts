@@ -38,25 +38,31 @@ export function createApp(options: AppOptions): Hono {
       }
     }
 
-    const items: QuotaItem[] = await Promise.all(
-      providers.map(async (provider) => {
+    const nestedItems: QuotaItem[][] = await Promise.all(
+      providers.map(async (provider): Promise<QuotaItem[]> => {
         try {
-          return await provider.fetchQuota();
+          if (provider.fetchAllQuotas) {
+            return await provider.fetchAllQuotas();
+          }
+          return [await provider.fetchQuota()];
         } catch (err) {
-          return {
-            id: provider.id,
-            name: provider.name,
-            status: "error",
-            used: 0,
-            total: 0,
-            remaining: 0,
-            unit: "credits",
-            resetAt: null,
-            error: err instanceof Error ? err.message : String(err),
-          };
+          return [
+            {
+              id: provider.id,
+              name: provider.name,
+              status: "error",
+              used: 0,
+              total: 0,
+              remaining: 0,
+              unit: "credits",
+              resetAt: null,
+              error: err instanceof Error ? err.message : String(err),
+            },
+          ];
         }
       })
     );
+    const items: QuotaItem[] = nestedItems.flat();
 
     const response: QuotasResponse = {
       updatedAt: new Date().toISOString(),
