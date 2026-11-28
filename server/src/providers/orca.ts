@@ -32,6 +32,29 @@ function toIsoString(resetsAt: number | null | undefined): string | null {
   return new Date(resetsAt).toISOString();
 }
 
+function buildWindowItem(
+  id: string,
+  name: string,
+  status: 'ok' | 'error',
+  windowData: OrcaRateWindow | null | undefined,
+  error: string | null | undefined,
+): QuotaItem {
+  const used = typeof windowData?.usedPercent === 'number' ? windowData.usedPercent : 0;
+  const total = windowData ? 100 : 0;
+  const remaining = windowData ? Math.max(0, 100 - used) : 0;
+  return {
+    id,
+    name,
+    status,
+    used,
+    total,
+    remaining,
+    unit: '%',
+    resetAt: toIsoString(windowData?.resetsAt),
+    error: error ?? null,
+  };
+}
+
 export class OrcaProvider implements QuotaProvider {
   id = 'orca';
   name = 'Orca Rate Limits';
@@ -72,22 +95,19 @@ export class OrcaProvider implements QuotaProvider {
         continue;
       }
 
-      const windowData = entry.session ?? entry.weekly;
-      const used = typeof windowData?.usedPercent === 'number' ? windowData.usedPercent : 0;
-      const total = windowData ? 100 : 0;
-      const remaining = windowData ? Math.max(0, 100 - used) : 0;
+      const label = entry.provider.toUpperCase();
+      const status: 'ok' | 'error' = entry.status === 'ok' ? 'ok' : 'error';
 
-      items.push({
-        id: key,
-        name: entry.provider.toUpperCase(),
-        status: entry.status === 'ok' ? 'ok' : 'error',
-        used,
-        total,
-        remaining,
-        unit: '%',
-        resetAt: toIsoString(windowData?.resetsAt),
-        error: entry.error ?? null,
-      });
+      if (entry.session && entry.weekly) {
+        items.push(
+          buildWindowItem(`${key}-5h`, `${label} (5h)`, status, entry.session, entry.error),
+          buildWindowItem(`${key}-weekly`, `${label} (Weekly)`, status, entry.weekly, entry.error),
+        );
+      } else {
+        items.push(
+          buildWindowItem(key, label, status, entry.session ?? entry.weekly, entry.error),
+        );
+      }
     }
 
     // Put 'ok' providers first so active ones (e.g. antigravity) appear at the top
