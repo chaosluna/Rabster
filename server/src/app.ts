@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { TtlCache } from "./cache.js";
 import { bearerAuth } from "./middleware/auth.js";
 import { createDefaultProviders } from "./providers/index.js";
@@ -17,6 +18,7 @@ export interface AppOptions {
 
 export function createApp(options: AppOptions): Hono {
   const app = new Hono();
+  app.use("*", cors());
   const providers = options.providers ?? createDefaultProviders();
   const cache = new TtlCache<QuotasResponse>(options.cacheTtlMs ?? 60_000);
 
