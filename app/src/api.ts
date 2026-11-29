@@ -138,3 +138,22 @@ export async function fetchQuotas(
 
   return { quotas: list, isDemo: false };
 }
+
+export const APP_VERSION = '0.1.0';
+
+export async function checkAppVersion(serverUrl: string, token: string): Promise<string> {
+  const baseUrl = serverUrl.trim().replace(/\/+$/, '');
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (token.trim()) {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+
+  const res = await fetch(`${baseUrl}/api/app/version`, { headers });
+  if (!res.ok) {
+    throw new Error(`Server responded with ${res.status} ${res.statusText}`);
+  }
+  const data = await res.json();
+  return String(data?.version ?? '');
+}

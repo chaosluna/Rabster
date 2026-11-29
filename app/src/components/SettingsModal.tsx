@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { AppSettings } from '../types';
+import { APP_VERSION, checkAppVersion } from '../api';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -12,6 +13,35 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [serverAccessToken, setServerAccessToken] = useState(settings.serverAccessToken);
   const [demoMode, setDemoMode] = useState(settings.demoMode);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckUpdate = async () => {
+    const trimmedUrl = serverUrl.trim().replace(/\/+$/, '');
+    if (!trimmedUrl) {
+      setUpdateStatus('Please enter a Server URL first.');
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateStatus(null);
+    try {
+      const token = serverAccessToken.trim();
+      const version = await checkAppVersion(trimmedUrl, token);
+      if (version && version !== APP_VERSION) {
+        setUpdateStatus(`Updating to v${version}...`);
+        (window as any).AndroidWidgetBridge?.downloadAndInstallApk(
+          `${trimmedUrl}/api/app/latest.apk`,
+          token,
+        );
+      } else {
+        setUpdateStatus('Already up to date');
+      }
+    } catch (err) {
+      setUpdateStatus(err instanceof Error ? err.message : 'Failed to check for updates');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,6 +96,21 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
               <p>Show sample quota data when no server is configured.</p>
             </div>
           </label>
+
+          <div className="field">
+            <span>App Version: v{APP_VERSION}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleCheckUpdate}
+                disabled={checkingUpdate || !serverUrl.trim()}
+              >
+                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+              </button>
+              {updateStatus && <span>{updateStatus}</span>}
+            </div>
+          </div>
 
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>
