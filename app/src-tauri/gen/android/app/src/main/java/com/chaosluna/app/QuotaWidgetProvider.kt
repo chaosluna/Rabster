@@ -190,9 +190,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
         obj.optJSONArray("items") ?: obj.optJSONArray("quotas") ?: JSONArray()
       }
 
-      val result = mutableListOf<GeminiAccountQuota>()
+      val map = linkedMapOf<String, Pair<Int?, Int?>>()
       for (i in 0 until items.length()) {
-        if (result.size >= 2) break
         val item = items.optJSONObject(i) ?: continue
         val id = item.optString("id", "")
         val name = item.optString("name", item.optString("platform", ""))
@@ -207,12 +206,18 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           name.ifEmpty { id }.trim()
         }
 
-        val h5 = extractPercent(item, listOf("remaining5h", "fiveHourRemaining", "h5Remaining", "remaining"))
-        val weekly = extractPercent(item, listOf("weeklyRemaining", "remainingWeekly", "wRemaining"))
-        result.add(GeminiAccountQuota(account, h5, weekly))
+        val valPct = extractPercent(item, listOf("remaining")) ?: continue
+        val current = map[account] ?: (null to null)
+        if (combined.contains("weekly")) {
+          map[account] = current.first to valPct
+        } else {
+          map[account] = valPct to current.second
+        }
       }
 
-      return result
+      return map.entries.take(2).map { (acc, pair) ->
+        GeminiAccountQuota(acc, pair.first, pair.second)
+      }
     }
 
     private fun extractPercent(item: JSONObject, keys: List<String>): Int? {
