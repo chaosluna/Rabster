@@ -6,14 +6,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class QuotaWidgetProvider : AppWidgetProvider() {
@@ -70,6 +73,23 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       )
     }
 
+    private fun buildOpenAppPendingIntent(context: Context): PendingIntent {
+      val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
+      return PendingIntent.getActivity(
+        context,
+        1,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+    }
+
+    private fun attachClickHandlers(context: Context, views: RemoteViews) {
+      views.setOnClickPendingIntent(R.id.widget_root, buildOpenAppPendingIntent(context))
+      views.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
+    }
+
     fun updateAppWidget(
       context: Context,
       appWidgetManager: AppWidgetManager,
@@ -77,15 +97,14 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       pendingResult: PendingResult? = null
     ) {
       val views = RemoteViews(context.packageName, R.layout.quota_widget)
-      views.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
+      attachClickHandlers(context, views)
 
       val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
       val serverUrl = prefs.getString("serverUrl", "")?.trim() ?: ""
       val token = prefs.getString("serverAccessToken", "")?.trim() ?: ""
 
       if (serverUrl.isEmpty()) {
-        showStatus(views, "Not configured.\nOpen app to set URL.")
-        views.setTextViewText(R.id.tv_updated, "")
+        showStatus(views, "Not configured.\nTap to open app.")
         appWidgetManager.updateAppWidget(appWidgetId, views)
         pendingResult?.finish()
         return
@@ -116,25 +135,37 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           conn.disconnect()
 
           val accounts = parseGeminiQuotas(body)
-          val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
           val updatedViews = RemoteViews(context.packageName, R.layout.quota_widget)
-          updatedViews.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
-          updatedViews.setTextViewText(R.id.tv_updated, timeStr)
+          attachClickHandlers(context, updatedViews)
 
           if (accounts.isEmpty()) {
             showStatus(updatedViews, "No Gemini quotas")
           } else {
             updatedViews.setViewVisibility(R.id.tv_status, View.GONE)
             updatedViews.setViewVisibility(R.id.ll_accounts, View.VISIBLE)
-            bindAccount(updatedViews, accounts.getOrNull(0), R.id.ll_account_1, R.id.tv_account_1, R.id.pb_1_5h, R.id.tv_1_5h, R.id.pb_1_w, R.id.tv_1_w)
-            bindAccount(updatedViews, accounts.getOrNull(1), R.id.ll_account_2, R.id.tv_account_2, R.id.pb_2_5h, R.id.tv_2_5h, R.id.pb_2_w, R.id.tv_2_w)
+            bindAccount(
+              context,
+              updatedViews,
+              accounts.getOrNull(0),
+              R.id.ll_account_1,
+              R.id.iv_ring_1,
+              R.id.tv_account_1
+            )
+            bindAccount(
+              context,
+              updatedViews,
+              accounts.getOrNull(1),
+              R.id.ll_account_2,
+              R.id.iv_ring_2,
+              R.id.tv_account_2
+            )
           }
 
           appWidgetManager.updateAppWidget(appWidgetId, updatedViews)
         } catch (e: Exception) {
           val errViews = RemoteViews(context.packageName, R.layout.quota_widget)
-          errViews.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
+          attachClickHandlers(context, errViews)
           showStatus(errViews, "Error: ${e.message ?: "Fetch failed"}")
           appWidgetManager.updateAppWidget(appWidgetId, errViews)
         } finally {
@@ -156,14 +187,12 @@ class QuotaWidgetProvider : AppWidgetProvider() {
     }
 
     private fun bindAccount(
+      context: Context,
       views: RemoteViews,
       data: GeminiAccountQuota?,
       containerId: Int,
-      nameId: Int,
-      pb5hId: Int,
-      tv5hId: Int,
-      pbWId: Int,
-      tvWId: Int
+      ringImageId: Int,
+      nameId: Int
     ) {
       if (data == null) {
         views.setViewVisibility(containerId, View.GONE)
@@ -171,14 +200,65 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       }
       views.setViewVisibility(containerId, View.VISIBLE)
       views.setTextViewText(nameId, data.account)
+      val bitmap = renderDualRingBitmap(context, data.weekly, data.h5)
+      views.setImageViewBitmap(ringImageId, bitmap)
+    }
 
-      val h5Val = data.h5
-      views.setProgressBar(pb5hId, 100, (h5Val ?: 0).coerceIn(0, 100), false)
-      views.setTextViewText(tv5hId, if (h5Val != null) "5h ${h5Val}%" else "5h --")
+    private fun renderDualRingBitmap(
+      context: Context,
+      weeklyPct: Int?,
+      h5Pct: Int?
+    ): Bitmap {
+      val density = context.resources.displayMetrics.density
+      val sizePx = (40f * density).toInt().coerceAtLeast(80)
+      val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bitmap)
 
-      val wVal = data.weekly
-      views.setProgressBar(pbWId, 100, (wVal ?: 0).coerceIn(0, 100), false)
-      views.setTextViewText(tvWId, if (wVal != null) "W ${wVal}%" else "W --")
+      val outerStroke = sizePx * 0.12f
+      val innerStroke = sizePx * 0.12f
+      val gap = sizePx * 0.06f
+
+      val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = Color.parseColor("#33FFFFFF")
+      }
+
+      val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = outerStroke
+        color = Color.parseColor("#38BDF8")
+      }
+
+      val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = innerStroke
+        color = Color.parseColor("#34D399")
+      }
+
+      val outerInset = outerStroke / 2f + 2f
+      val outerRect = RectF(outerInset, outerInset, sizePx - outerInset, sizePx - outerInset)
+      trackPaint.strokeWidth = outerStroke
+      canvas.drawArc(outerRect, 0f, 360f, false, trackPaint)
+
+      val wSweep = ((weeklyPct ?: 0).coerceIn(0, 100) / 100f) * 360f
+      if (wSweep > 0f) {
+        canvas.drawArc(outerRect, -90f, wSweep, false, outerPaint)
+      }
+
+      val innerInset = outerInset + outerStroke / 2f + gap + innerStroke / 2f
+      val innerRect = RectF(innerInset, innerInset, sizePx - innerInset, sizePx - innerInset)
+      trackPaint.strokeWidth = innerStroke
+      canvas.drawArc(innerRect, 0f, 360f, false, trackPaint)
+
+      val h5Sweep = ((h5Pct ?: 0).coerceIn(0, 100) / 100f) * 360f
+      if (h5Sweep > 0f) {
+        canvas.drawArc(innerRect, -90f, h5Sweep, false, innerPaint)
+      }
+
+      return bitmap
     }
 
     private fun parseGeminiQuotas(jsonText: String): List<GeminiAccountQuota> {
