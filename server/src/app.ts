@@ -33,13 +33,9 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.get("/api/quotas", bearerAuth(options.accessToken), async (c) => {
-    const refresh = c.req.query("refresh") === "true";
-
-    if (!refresh) {
-      const cached = cache.get();
-      if (cached) {
-        return c.json({ ...cached, cached: true }, 200);
-      }
+    const cached = cache.get();
+    if (cached) {
+      return c.json({ ...cached, cached: true }, 200);
     }
 
     const nestedItems: QuotaItem[][] = await Promise.all(

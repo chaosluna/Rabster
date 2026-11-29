@@ -40,7 +40,7 @@ describe("Telescopefish Server API", () => {
     assert.equal(body.error, "UNAUTHORIZED");
   });
 
-  it("GET /api/quotas returns 200 with antigravity quota and supports caching + ?refresh=true", async () => {
+  it("GET /api/quotas returns 200 with antigravity quota and enforces cache cooldown even with ?refresh=true", async () => {
     let calls = 0;
     const mockProvider: QuotaProvider = {
       id: "antigravity",
@@ -93,14 +93,14 @@ describe("Telescopefish Server API", () => {
     assert.equal(body2.cached, true);
     assert.equal(calls, 1);
 
-    // Third request with ?refresh=true: bypasses cache
+    // Third request with ?refresh=true within 60s window: still returns cached data
     const res3 = await app.request("/api/quotas?refresh=true", {
       headers: { Authorization: `Bearer ${TEST_TOKEN}` },
     });
     assert.equal(res3.status, 200);
     const body3 = (await res3.json()) as { cached: boolean };
-    assert.equal(body3.cached, false);
-    assert.equal(calls, 2);
+    assert.equal(body3.cached, true);
+    assert.equal(calls, 1);
   });
 
   it("GET /api/app/version returns 401 without token", async () => {
