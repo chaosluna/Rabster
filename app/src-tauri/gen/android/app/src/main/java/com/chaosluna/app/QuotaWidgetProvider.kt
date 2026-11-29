@@ -22,28 +22,38 @@ class QuotaWidgetProvider : AppWidgetProvider() {
     appWidgetManager: AppWidgetManager,
     appWidgetIds: IntArray
   ) {
-    for (appWidgetId in appWidgetIds) {
-      updateAppWidget(context, appWidgetManager, appWidgetId)
+    if (appWidgetIds.isEmpty()) return
+    val pendingResult = goAsync()
+    updateAppWidget(context, appWidgetManager, appWidgetIds[0], pendingResult)
+    for (i in 1 until appWidgetIds.size) {
+      updateAppWidget(context, appWidgetManager, appWidgetIds[i], null)
     }
   }
 
   override fun onReceive(context: Context, intent: Intent) {
-    super.onReceive(context, intent)
     if (intent.action == ACTION_REFRESH) {
-      updateAllWidgets(context)
+      val pendingResult = goAsync()
+      updateAllWidgets(context, pendingResult)
+      return
     }
+    super.onReceive(context, intent)
   }
 
   companion object {
     const val ACTION_REFRESH = "com.chaosluna.app.ACTION_REFRESH_WIDGET"
     private const val PREFS_NAME = "telescopefish_prefs"
 
-    fun updateAllWidgets(context: Context) {
+    fun updateAllWidgets(context: Context, pendingResult: PendingResult? = null) {
       val manager = AppWidgetManager.getInstance(context)
       val component = ComponentName(context, QuotaWidgetProvider::class.java)
       val ids = manager.getAppWidgetIds(component)
-      for (id in ids) {
-        updateAppWidget(context, manager, id)
+      if (ids.isEmpty()) {
+        pendingResult?.finish()
+        return
+      }
+      updateAppWidget(context, manager, ids[0], pendingResult)
+      for (i in 1 until ids.size) {
+        updateAppWidget(context, manager, ids[i], null)
       }
     }
 
@@ -62,7 +72,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
     fun updateAppWidget(
       context: Context,
       appWidgetManager: AppWidgetManager,
-      appWidgetId: Int
+      appWidgetId: Int,
+      pendingResult: PendingResult? = null
     ) {
       val views = RemoteViews(context.packageName, R.layout.quota_widget)
       views.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
@@ -75,6 +86,7 @@ class QuotaWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.tv_content, "Not configured. Open app to set server URL.")
         views.setTextViewText(R.id.tv_updated, "")
         appWidgetManager.updateAppWidget(appWidgetId, views)
+        pendingResult?.finish()
         return
       }
 
@@ -86,8 +98,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           val endpoint = "${serverUrl.trimEnd('/')}/api/quotas"
           val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
+            connectTimeout = 15000
+            readTimeout = 15000
             setRequestProperty("Accept", "application/json")
             if (token.isNotEmpty()) {
               setRequestProperty("Authorization", "Bearer $token")
@@ -115,6 +127,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           errViews.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
           errViews.setTextViewText(R.id.tv_content, "Error: ${e.message ?: "Fetch failed"}")
           appWidgetManager.updateAppWidget(appWidgetId, errViews)
+        } finally {
+          pendingResult?.finish()
         }
       }.start()
     }
