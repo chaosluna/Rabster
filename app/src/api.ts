@@ -109,11 +109,18 @@ export async function fetchQuotas(
   }
 
   const data = await res.json();
-  const list: QuotaItem[] = Array.isArray(data)
+  const rawList: any[] = Array.isArray(data)
     ? data
-    : Array.isArray(data?.quotas)
-      ? data.quotas
-      : [];
+    : Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data?.quotas)
+        ? data.quotas
+        : [];
+
+  const list: QuotaItem[] = rawList.map((item) => ({
+    ...item,
+    platform: item.platform ?? item.name ?? item.id ?? 'Unknown',
+  }));
 
   return { quotas: list, isDemo: false };
 }
