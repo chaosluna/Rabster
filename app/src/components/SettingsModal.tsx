@@ -25,14 +25,10 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
     setCheckingUpdate(true);
     setUpdateStatus(null);
     try {
-      const token = serverAccessToken.trim();
-      const version = await checkAppVersion(trimmedUrl, token);
-      if (version && version !== APP_VERSION) {
+      const { version, apkUrl } = await checkAppVersion();
+      if (version && version !== APP_VERSION && apkUrl) {
         setUpdateStatus(`Updating to v${version}...`);
-        (window as any).AndroidWidgetBridge?.downloadAndInstallApk(
-          `${trimmedUrl}/api/app/latest.apk`,
-          token,
-        );
+        (window as any).AndroidWidgetBridge?.downloadAndInstallApk(apkUrl, '');
       } else {
         setUpdateStatus('Already up to date');
       }

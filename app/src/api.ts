@@ -141,19 +141,21 @@ export async function fetchQuotas(
 
 export const APP_VERSION = '0.1.1';
 
-export async function checkAppVersion(serverUrl: string, token: string): Promise<string> {
-  const baseUrl = serverUrl.trim().replace(/\/+$/, '');
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-  };
-  if (token.trim()) {
-    headers.Authorization = `Bearer ${token.trim()}`;
-  }
-
-  const res = await fetch(`${baseUrl}/api/app/version`, { headers });
+export async function checkAppVersion(): Promise<{ version: string; apkUrl: string }> {
+  const res = await fetch('https://api.github.com/repos/chaosluna/Rabster/releases/latest', {
+    headers: { Accept: 'application/vnd.github+json' },
+  });
   if (!res.ok) {
-    throw new Error(`Server responded with ${res.status} ${res.statusText}`);
+    throw new Error(`GitHub responded with ${res.status} ${res.statusText}`);
   }
   const data = await res.json();
-  return String(data?.version ?? '');
+  const version = String(data?.tag_name ?? '').replace(/^v/, '');
+  const assets: any[] = Array.isArray(data?.assets) ? data.assets : [];
+  const apkAsset =
+    assets.find((a) => String(a?.name ?? '').endsWith('-signed.apk')) ??
+    assets.find((a) => String(a?.name ?? '').endsWith('.apk'));
+  return {
+    version,
+    apkUrl: String(apkAsset?.browser_download_url ?? ''),
+  };
 }
