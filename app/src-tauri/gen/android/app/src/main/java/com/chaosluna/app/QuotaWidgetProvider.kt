@@ -203,7 +203,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
         return
       }
       views.setViewVisibility(containerId, View.VISIBLE)
-      views.setTextViewText(nameId, data.account)
+      val shortName = data.account.trim().take(1).uppercase(Locale.ROOT)
+      views.setTextViewText(nameId, shortName)
       val bitmap = renderDualRingBitmap(context, data.weekly, data.h5)
       views.setImageViewBitmap(ringImageId, bitmap)
     }
