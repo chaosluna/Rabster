@@ -1,54 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="10dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Gemini"
-            android:textColor="#F8FAFC"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tv_updated"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:text=""
-            android:textColor="#64748B"
-            android:textSize="10sp" />
-
-        <Button
-            android:id="@+id/btn_refresh"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:background="@android:color/transparent"
-            android:gravity="center"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:padding="0dp"
-            android:text="↻"
-            android:textColor="#38BDF8"
-            android:textSize="14sp" />
-    </LinearLayout>
+    android:padding="8dp">
 
     <TextView
         android:id="@+id/tv_status"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="match_parent"
         android:gravity="center"
         android:text="Loading..."
         android:textColor="#94A3B8"
@@ -58,155 +19,85 @@
     <LinearLayout
         android:id="@+id/ll_accounts"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="4dp"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingEnd="14dp"
         android:visibility="gone">
 
         <!-- Account 1 -->
         <LinearLayout
             android:id="@+id/ll_account_1"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
             android:orientation="vertical"
             android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_ring_1"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="Account 1 quota ring"
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/tv_account_1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:singleLine="true"
+                android:gravity="center"
+                android:maxLines="1"
                 android:textColor="#E2E8F0"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ProgressBar
-                    android:id="@+id/pb_1_5h"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="0dp"
-                    android:layout_height="6dp"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:progress="0"
-                    android:progressDrawable="@drawable/widget_progress_bar" />
-
-                <TextView
-                    android:id="@+id/tv_1_5h"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:textColor="#94A3B8"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ProgressBar
-                    android:id="@+id/pb_1_w"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="0dp"
-                    android:layout_height="6dp"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:progress="0"
-                    android:progressDrawable="@drawable/widget_progress_bar" />
-
-                <TextView
-                    android:id="@+id/tv_1_w"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:textColor="#94A3B8"
-                    android:textSize="10sp" />
-            </LinearLayout>
         </LinearLayout>
 
         <!-- Account 2 -->
         <LinearLayout
             android:id="@+id/ll_account_2"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:gravity="center"
             android:orientation="vertical"
             android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_ring_2"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="Account 2 quota ring"
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/tv_account_2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:singleLine="true"
+                android:gravity="center"
+                android:maxLines="1"
                 android:textColor="#E2E8F0"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ProgressBar
-                    android:id="@+id/pb_2_5h"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="0dp"
-                    android:layout_height="6dp"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:progress="0"
-                    android:progressDrawable="@drawable/widget_progress_bar" />
-
-                <TextView
-                    android:id="@+id/tv_2_5h"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:textColor="#94A3B8"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ProgressBar
-                    android:id="@+id/pb_2_w"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="0dp"
-                    android:layout_height="6dp"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:progress="0"
-                    android:progressDrawable="@drawable/widget_progress_bar" />
-
-                <TextView
-                    android:id="@+id/tv_2_w"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:textColor="#94A3B8"
-                    android:textSize="10sp" />
-            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
-</LinearLayout>
+    <Button
+        android:id="@+id/btn_refresh"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="top|end"
+        android:background="@android:color/transparent"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:padding="0dp"
+        android:text="↻"
+        android:textColor="#38BDF8"
+        android:textSize="13sp" />
+
+</FrameLayout>
