@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { TtlCache } from "./cache.js";
@@ -74,6 +76,31 @@ export function createApp(options: AppOptions): Hono {
 
     cache.set(response);
     return c.json(response, 200);
+  });
+
+  app.get("/api/app/version", bearerAuth(options.accessToken), async (c) => {
+    const releasesDir =
+      process.env.APP_RELEASES_DIR || "/opt/telescopefish/releases";
+    try {
+      const raw = await readFile(join(releasesDir, "version.json"), "utf8");
+      return c.json(JSON.parse(raw), 200);
+    } catch {
+      return c.json({ version: "0.1.0", notes: "" }, 200);
+    }
+  });
+
+  app.get("/api/app/latest.apk", bearerAuth(options.accessToken), async (c) => {
+    const releasesDir =
+      process.env.APP_RELEASES_DIR || "/opt/telescopefish/releases";
+    try {
+      const apk = await readFile(join(releasesDir, "latest.apk"));
+      return c.body(apk, 200, {
+        "Content-Type": "application/vnd.android.package-archive",
+        "Content-Disposition": 'attachment; filename="Telescopefish-latest.apk"',
+      });
+    } catch {
+      return c.json({ error: "NOT_FOUND", message: "APK not found" }, 404);
+    }
   });
 
   return app;
