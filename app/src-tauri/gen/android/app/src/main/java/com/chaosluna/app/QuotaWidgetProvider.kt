@@ -144,6 +144,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           } else {
             updatedViews.setViewVisibility(R.id.tv_status, View.GONE)
             updatedViews.setViewVisibility(R.id.ll_accounts, View.VISIBLE)
+            val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            updatedViews.setTextViewText(R.id.tv_updated, timeStr)
             bindAccount(
               context,
               updatedViews,
