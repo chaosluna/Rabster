@@ -8,17 +8,30 @@ export const DEFAULT_SETTINGS: AppSettings = {
   demoMode: true,
 };
 
+function syncWidgetConfig(settings: AppSettings): void {
+  try {
+    (window as any).AndroidWidgetBridge?.saveConfig(
+      settings.serverUrl ?? '',
+      settings.serverAccessToken ?? '',
+    );
+  } catch {
+    // Ignore when not running inside Android WebView
+  }
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return {
+    const loaded: AppSettings = {
       serverUrl: typeof parsed.serverUrl === 'string' ? parsed.serverUrl : '',
       serverAccessToken:
         typeof parsed.serverAccessToken === 'string' ? parsed.serverAccessToken : '',
       demoMode: typeof parsed.demoMode === 'boolean' ? parsed.demoMode : true,
     };
+    syncWidgetConfig(loaded);
+    return loaded;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -26,6 +39,7 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  syncWidgetConfig(settings);
 }
 
 function getMockQuotas(refresh: boolean): QuotaItem[] {
