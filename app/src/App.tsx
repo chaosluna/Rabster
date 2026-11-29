@@ -1,10 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Settings, Server, Sparkles } from 'lucide-react';
 import { fetchQuotas, loadSettings, saveSettings } from './api';
-import { QuotaCard } from './components/QuotaCard';
+import { AccountCard, AccountGroup } from './components/AccountCard';
 import { SettingsModal } from './components/SettingsModal';
 import { AppSettings, QuotaItem } from './types';
 import './App.css';
+
+function groupQuotasByAccount(quotas: QuotaItem[]): AccountGroup[] {
+  const map = new Map<string, QuotaItem[]>();
+  for (const item of quotas) {
+    const idx = item.platform.indexOf('·');
+    const account = idx >= 0 ? item.platform.slice(0, idx).trim() : item.platform.trim();
+    const list = map.get(account);
+    if (list) {
+      list.push(item);
+    } else {
+      map.set(account, [item]);
+    }
+  }
+  return Array.from(map.entries()).map(([account, items]) => ({ account, items }));
+}
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -128,9 +143,9 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <section className="quota-grid" aria-label="Quota cards">
-            {quotas.map((item, idx) => (
-              <QuotaCard key={item.id ?? `${item.platform}-${idx}`} item={item} />
+          <section className="account-list" aria-label="Account quota cards">
+            {groupQuotasByAccount(quotas).map((group) => (
+              <AccountCard key={group.account} group={group} />
             ))}
           </section>
         )}
