@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
@@ -83,14 +84,14 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       val token = prefs.getString("serverAccessToken", "")?.trim() ?: ""
 
       if (serverUrl.isEmpty()) {
-        views.setTextViewText(R.id.tv_content, "Not configured. Open app to set server URL.")
+        showStatus(views, "Not configured.\nOpen app to set URL.")
         views.setTextViewText(R.id.tv_updated, "")
         appWidgetManager.updateAppWidget(appWidgetId, views)
         pendingResult?.finish()
         return
       }
 
-      views.setTextViewText(R.id.tv_content, "Refreshing...")
+      showStatus(views, "Refreshing...")
       appWidgetManager.updateAppWidget(appWidgetId, views)
 
       Thread {
@@ -114,18 +115,27 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           val body = conn.inputStream.bufferedReader().use { it.readText() }
           conn.disconnect()
 
-          val display = parseGeminiQuotas(body)
+          val accounts = parseGeminiQuotas(body)
           val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
           val updatedViews = RemoteViews(context.packageName, R.layout.quota_widget)
           updatedViews.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
-          updatedViews.setTextViewText(R.id.tv_content, display)
-          updatedViews.setTextViewText(R.id.tv_updated, "Updated $timeStr")
+          updatedViews.setTextViewText(R.id.tv_updated, timeStr)
+
+          if (accounts.isEmpty()) {
+            showStatus(updatedViews, "No Gemini quotas")
+          } else {
+            updatedViews.setViewVisibility(R.id.tv_status, View.GONE)
+            updatedViews.setViewVisibility(R.id.ll_accounts, View.VISIBLE)
+            bindAccount(updatedViews, accounts.getOrNull(0), R.id.ll_account_1, R.id.tv_account_1, R.id.pb_1_5h, R.id.tv_1_5h, R.id.pb_1_w, R.id.tv_1_w)
+            bindAccount(updatedViews, accounts.getOrNull(1), R.id.ll_account_2, R.id.tv_account_2, R.id.pb_2_5h, R.id.tv_2_5h, R.id.pb_2_w, R.id.tv_2_w)
+          }
+
           appWidgetManager.updateAppWidget(appWidgetId, updatedViews)
         } catch (e: Exception) {
           val errViews = RemoteViews(context.packageName, R.layout.quota_widget)
           errViews.setOnClickPendingIntent(R.id.btn_refresh, buildRefreshPendingIntent(context))
-          errViews.setTextViewText(R.id.tv_content, "Error: ${e.message ?: "Fetch failed"}")
+          showStatus(errViews, "Error: ${e.message ?: "Fetch failed"}")
           appWidgetManager.updateAppWidget(appWidgetId, errViews)
         } finally {
           pendingResult?.finish()
@@ -133,7 +143,45 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       }.start()
     }
 
-    private fun parseGeminiQuotas(jsonText: String): String {
+    private data class GeminiAccountQuota(
+      val account: String,
+      val h5: Int?,
+      val weekly: Int?
+    )
+
+    private fun showStatus(views: RemoteViews, message: String) {
+      views.setViewVisibility(R.id.tv_status, View.VISIBLE)
+      views.setViewVisibility(R.id.ll_accounts, View.GONE)
+      views.setTextViewText(R.id.tv_status, message)
+    }
+
+    private fun bindAccount(
+      views: RemoteViews,
+      data: GeminiAccountQuota?,
+      containerId: Int,
+      nameId: Int,
+      pb5hId: Int,
+      tv5hId: Int,
+      pbWId: Int,
+      tvWId: Int
+    ) {
+      if (data == null) {
+        views.setViewVisibility(containerId, View.GONE)
+        return
+      }
+      views.setViewVisibility(containerId, View.VISIBLE)
+      views.setTextViewText(nameId, data.account)
+
+      val h5Val = data.h5
+      views.setProgressBar(pb5hId, 100, (h5Val ?: 0).coerceIn(0, 100), false)
+      views.setTextViewText(tv5hId, if (h5Val != null) "5h ${h5Val}%" else "5h --")
+
+      val wVal = data.weekly
+      views.setProgressBar(pbWId, 100, (wVal ?: 0).coerceIn(0, 100), false)
+      views.setTextViewText(tvWId, if (wVal != null) "W ${wVal}%" else "W --")
+    }
+
+    private fun parseGeminiQuotas(jsonText: String): List<GeminiAccountQuota> {
       val trimmed = jsonText.trim()
       val items: JSONArray = if (trimmed.startsWith("[")) {
         JSONArray(trimmed)
@@ -142,8 +190,9 @@ class QuotaWidgetProvider : AppWidgetProvider() {
         obj.optJSONArray("items") ?: obj.optJSONArray("quotas") ?: JSONArray()
       }
 
-      val lines = mutableListOf<String>()
+      val result = mutableListOf<GeminiAccountQuota>()
       for (i in 0 until items.length()) {
+        if (result.size >= 2) break
         val item = items.optJSONObject(i) ?: continue
         val id = item.optString("id", "")
         val name = item.optString("name", item.optString("platform", ""))
@@ -160,18 +209,10 @@ class QuotaWidgetProvider : AppWidgetProvider() {
 
         val h5 = extractPercent(item, listOf("remaining5h", "fiveHourRemaining", "h5Remaining", "remaining"))
         val weekly = extractPercent(item, listOf("weeklyRemaining", "remainingWeekly", "wRemaining"))
-
-        val line = if (h5 != null && weekly != null) {
-          "$account: 5h ${h5}% · W ${weekly}%"
-        } else if (h5 != null) {
-          "$account: 5h ${h5}%"
-        } else {
-          "$account: --"
-        }
-        lines.add(line)
+        result.add(GeminiAccountQuota(account, h5, weekly))
       }
 
-      return if (lines.isEmpty()) "No Gemini quotas found." else lines.joinToString("\n")
+      return result
     }
 
     private fun extractPercent(item: JSONObject, keys: List<String>): Int? {
