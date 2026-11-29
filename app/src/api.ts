@@ -139,7 +139,7 @@ export async function fetchQuotas(
   return { quotas: list, isDemo: false };
 }
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 
 export async function checkAppVersion(serverUrl: string, token: string): Promise<string> {
   const baseUrl = serverUrl.trim().replace(/\/+$/, '');
