@@ -285,8 +285,8 @@ class QuotaWidgetProvider : AppWidgetProvider() {
 
       if (label.isNotEmpty()) {
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.parseColor("#E2E8F0")
-          textSize = sizePx * 0.24f
+          color = Color.WHITE
+          textSize = sizePx * 0.30f
           textAlign = Paint.Align.CENTER
           isFakeBoldText = true
         }

@@ -145,7 +145,7 @@ export async function fetchQuotas(
   return { quotas: list, isDemo: false };
 }
 
-export const APP_VERSION = '0.1.8';
+export const APP_VERSION = '0.1.9';
 
 export async function checkAppVersion(): Promise<{ version: string; apkUrl: string }> {
   const res = await fetch('https://api.github.com/repos/chaosluna/Rabster/releases/latest', {

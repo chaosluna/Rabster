@@ -37,8 +37,8 @@
 
             <ImageView
                 android:id="@+id/iv_ring_1"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:contentDescription="Account 1 quota ring"
                 android:scaleType="fitCenter" />
 
@@ -67,8 +67,8 @@
 
             <ImageView
                 android:id="@+id/iv_ring_2"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:contentDescription="Account 2 quota ring"
                 android:scaleType="fitCenter" />
 
