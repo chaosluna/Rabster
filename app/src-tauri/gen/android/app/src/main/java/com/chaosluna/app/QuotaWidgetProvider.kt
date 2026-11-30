@@ -223,15 +223,16 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       }
       views.setViewVisibility(containerId, View.VISIBLE)
       val shortName = data.account.trim().take(1).uppercase(Locale.ROOT)
-      views.setTextViewText(nameId, shortName)
-      val bitmap = renderDualRingBitmap(context, data.weekly, data.h5)
+      views.setViewVisibility(nameId, View.GONE)
+      val bitmap = renderDualRingBitmap(context, data.weekly, data.h5, shortName)
       views.setImageViewBitmap(ringImageId, bitmap)
     }
 
     private fun renderDualRingBitmap(
       context: Context,
       weeklyPct: Int?,
-      h5Pct: Int?
+      h5Pct: Int?,
+      label: String = ""
     ): Bitmap {
       val density = context.resources.displayMetrics.density
       val sizePx = (40f * density).toInt().coerceAtLeast(80)
@@ -280,6 +281,17 @@ class QuotaWidgetProvider : AppWidgetProvider() {
       val h5Sweep = ((h5Pct ?: 0).coerceIn(0, 100) / 100f) * 360f
       if (h5Sweep > 0f) {
         canvas.drawArc(innerRect, -90f, h5Sweep, false, innerPaint)
+      }
+
+      if (label.isNotEmpty()) {
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          color = Color.parseColor("#E2E8F0")
+          textSize = sizePx * 0.24f
+          textAlign = Paint.Align.CENTER
+          isFakeBoldText = true
+        }
+        val textY = sizePx / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, sizePx / 2f, textY, textPaint)
       }
 
       return bitmap
