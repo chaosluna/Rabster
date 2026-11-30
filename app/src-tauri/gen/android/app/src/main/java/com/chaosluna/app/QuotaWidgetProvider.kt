@@ -136,46 +136,65 @@ class QuotaWidgetProvider : AppWidgetProvider() {
           val body = conn.inputStream.bufferedReader().use { it.readText() }
           conn.disconnect()
 
-          val accounts = parseGeminiQuotas(body)
+          val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+          prefs.edit()
+            .putString("lastWidgetJson", body)
+            .putString("lastWidgetTime", timeStr)
+            .apply()
 
           val updatedViews = RemoteViews(context.packageName, R.layout.quota_widget)
           attachClickHandlers(context, updatedViews)
-
-          if (accounts.isEmpty()) {
-            showStatus(updatedViews, "No Gemini quotas")
-          } else {
-            updatedViews.setViewVisibility(R.id.tv_status, View.GONE)
-            updatedViews.setViewVisibility(R.id.ll_accounts, View.VISIBLE)
-            val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            updatedViews.setTextViewText(R.id.tv_updated, timeStr)
-            bindAccount(
-              context,
-              updatedViews,
-              accounts.getOrNull(0),
-              R.id.ll_account_1,
-              R.id.iv_ring_1,
-              R.id.tv_account_1
-            )
-            bindAccount(
-              context,
-              updatedViews,
-              accounts.getOrNull(1),
-              R.id.ll_account_2,
-              R.id.iv_ring_2,
-              R.id.tv_account_2
-            )
-          }
+          renderWidgetData(context, updatedViews, body, timeStr)
 
           appWidgetManager.updateAppWidget(appWidgetId, updatedViews)
         } catch (e: Exception) {
           val errViews = RemoteViews(context.packageName, R.layout.quota_widget)
           attachClickHandlers(context, errViews)
-          showStatus(errViews, "Error: ${e.message ?: "Fetch failed"}")
+          val reuseCache = prefs.getBoolean("widgetReuseCacheOnError", true)
+          val cachedJson = prefs.getString("lastWidgetJson", null)
+          val cachedTime = prefs.getString("lastWidgetTime", "") ?: ""
+          if (reuseCache && !cachedJson.isNullOrEmpty()) {
+            renderWidgetData(context, errViews, cachedJson, cachedTime)
+          } else {
+            showStatus(errViews, "Error: ${e.message ?: "Fetch failed"}")
+          }
           appWidgetManager.updateAppWidget(appWidgetId, errViews)
         } finally {
           pendingResult?.finish()
         }
       }.start()
+    }
+
+    private fun renderWidgetData(
+      context: Context,
+      views: RemoteViews,
+      body: String,
+      timeStr: String
+    ) {
+      val accounts = parseGeminiQuotas(body)
+      if (accounts.isEmpty()) {
+        showStatus(views, "No Gemini quotas")
+        return
+      }
+      views.setViewVisibility(R.id.tv_status, View.GONE)
+      views.setViewVisibility(R.id.ll_accounts, View.VISIBLE)
+      views.setTextViewText(R.id.tv_updated, timeStr)
+      bindAccount(
+        context,
+        views,
+        accounts.getOrNull(0),
+        R.id.ll_account_1,
+        R.id.iv_ring_1,
+        R.id.tv_account_1
+      )
+      bindAccount(
+        context,
+        views,
+        accounts.getOrNull(1),
+        R.id.ll_account_2,
+        R.id.iv_ring_2,
+        R.id.tv_account_2
+      )
     }
 
     private data class GeminiAccountQuota(

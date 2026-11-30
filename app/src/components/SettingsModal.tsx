@@ -13,6 +13,9 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [serverAccessToken, setServerAccessToken] = useState(settings.serverAccessToken);
   const [demoMode, setDemoMode] = useState(settings.demoMode);
+  const [widgetReuseCacheOnError, setWidgetReuseCacheOnError] = useState(
+    settings.widgetReuseCacheOnError ?? true,
+  );
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
@@ -45,6 +48,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
       serverUrl: serverUrl.trim(),
       serverAccessToken: serverAccessToken.trim(),
       demoMode,
+      widgetReuseCacheOnError,
     });
   };
 
@@ -90,6 +94,18 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
             <div>
               <strong>Use Demo / Mock Mode</strong>
               <p>Show sample quota data when no server is configured.</p>
+            </div>
+          </label>
+
+          <label className="toggle-field">
+            <input
+              type="checkbox"
+              checked={widgetReuseCacheOnError}
+              onChange={(e) => setWidgetReuseCacheOnError(e.target.checked)}
+            />
+            <div>
+              <strong>Widget: reuse cached data on error</strong>
+              <p>Keep showing the last fetched widget data if refresh fails.</p>
             </div>
           </label>
 

@@ -26,11 +26,16 @@ class MainActivity : TauriActivity() {
 
 class AndroidWidgetBridge(private val context: Context) {
   @JavascriptInterface
-  fun saveConfig(serverUrl: String, serverAccessToken: String) {
+  fun saveConfig(
+    serverUrl: String,
+    serverAccessToken: String,
+    reuseCacheOnError: Boolean = true
+  ) {
     val prefs = context.getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
     prefs.edit()
       .putString("serverUrl", serverUrl)
       .putString("serverAccessToken", serverAccessToken)
+      .putBoolean("widgetReuseCacheOnError", reuseCacheOnError)
       .apply()
     QuotaWidgetProvider.updateAllWidgets(context)
   }

@@ -16,4 +16,5 @@ export interface AppSettings {
   serverUrl: string;
   serverAccessToken: string;
   demoMode: boolean;
+  widgetReuseCacheOnError?: boolean;
 }

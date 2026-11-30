@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   serverUrl: '',
   serverAccessToken: '',
   demoMode: true,
+  widgetReuseCacheOnError: true,
 };
 
 function syncWidgetConfig(settings: AppSettings): void {
@@ -13,6 +14,7 @@ function syncWidgetConfig(settings: AppSettings): void {
     (window as any).AndroidWidgetBridge?.saveConfig(
       settings.serverUrl ?? '',
       settings.serverAccessToken ?? '',
+      Boolean(settings.widgetReuseCacheOnError ?? true),
     );
   } catch {
     // Ignore when not running inside Android WebView
@@ -29,6 +31,10 @@ export function loadSettings(): AppSettings {
       serverAccessToken:
         typeof parsed.serverAccessToken === 'string' ? parsed.serverAccessToken : '',
       demoMode: typeof parsed.demoMode === 'boolean' ? parsed.demoMode : true,
+      widgetReuseCacheOnError:
+        typeof parsed.widgetReuseCacheOnError === 'boolean'
+          ? parsed.widgetReuseCacheOnError
+          : true,
     };
     syncWidgetConfig(loaded);
     return loaded;
@@ -139,7 +145,7 @@ export async function fetchQuotas(
   return { quotas: list, isDemo: false };
 }
 
-export const APP_VERSION = '0.1.6';
+export const APP_VERSION = '0.1.7';
 
 export async function checkAppVersion(): Promise<{ version: string; apkUrl: string }> {
   const res = await fetch('https://api.github.com/repos/chaosluna/Rabster/releases/latest', {
