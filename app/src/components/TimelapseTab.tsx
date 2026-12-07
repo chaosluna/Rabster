@@ -91,7 +91,11 @@ export function TimelapseTab() {
     const safeInterval = Math.min(60, Math.max(1, Number(intervalMinutes) || 1));
 
     bridge.saveConfig(enabled, safeInterval, endHour, endMinute);
-    setMessage(enabled ? '已保存配置，请在系统弹窗中授予录屏权限' : '已停止屏幕延时记录');
+    setMessage(
+      enabled
+        ? '已保存配置，若尚未开启无障碍服务，请在系统设置中开启「Rabster 屏幕延时」'
+        : '已停止屏幕延时记录',
+    );
     window.setTimeout(refreshStatus, 800);
   };
 

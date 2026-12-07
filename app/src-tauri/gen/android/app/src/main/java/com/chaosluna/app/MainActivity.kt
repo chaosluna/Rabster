@@ -1,19 +1,12 @@
 package com.chaosluna.app
 
-import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,26 +16,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : TauriActivity() {
-  private lateinit var mediaProjectionLauncher: ActivityResultLauncher<Intent>
-
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-
-    mediaProjectionLauncher = registerForActivityResult(
-      ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-      if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-        val prefs = getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("timelapseEnabled", true).apply()
-        val serviceIntent = Intent(this, ScreenTimelapseService::class.java).apply {
-          action = ScreenTimelapseService.ACTION_START
-          putExtra(ScreenTimelapseService.EXTRA_RESULT_CODE, result.resultCode)
-          putExtra(ScreenTimelapseService.EXTRA_RESULT_DATA, result.data)
-        }
-        ContextCompat.startForegroundService(this, serviceIntent)
-      }
-    }
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -51,16 +27,11 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(AndroidTimelapseBridge(this), "AndroidTimelapseBridge")
   }
 
-  fun requestScreenCapture() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-        != PackageManager.PERMISSION_GRANTED
-      ) {
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
-      }
+  fun openAccessibilitySettings() {
+    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-    mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
+    startActivity(intent)
   }
 }
 
@@ -131,10 +102,10 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
     val intervalMinutes = prefs.getInt("timelapseIntervalMinutes", 1)
     val endHour = prefs.getInt("timelapseEndHour", 23)
     val endMinute = prefs.getInt("timelapseEndMinute", 55)
-    val today = ScreenTimelapseService.todayDateStr()
-    val todayFrames = ScreenTimelapseService.getFrameCountForDate(activity, today)
+    val today = ScreenTimelapseAccessibilityService.todayDateStr()
+    val todayFrames = ScreenTimelapseAccessibilityService.getFrameCountForDate(activity, today)
 
-    val videosDir = ScreenTimelapseService.getVideosRootDir(activity)
+    val videosDir = ScreenTimelapseAccessibilityService.getVideosRootDir(activity)
     val videoFiles = videosDir.listFiles { f -> f.isFile && f.name.endsWith(".mp4") }
       ?.sortedByDescending { it.name }
       ?: emptyList()
@@ -150,7 +121,7 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
 
     return JSONObject().apply {
       put("enabled", enabled)
-      put("running", ScreenTimelapseService.isRunning)
+      put("running", enabled && ScreenTimelapseAccessibilityService.isServiceConnected)
       put("intervalMinutes", intervalMinutes)
       put("endHour", endHour)
       put("endMinute", endMinute)
@@ -174,32 +145,24 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
       .putInt("timelapseEndMinute", endMinute.coerceIn(0, 59))
       .apply()
 
-    if (enabled) {
-      if (!ScreenTimelapseService.isRunning) {
-        activity.runOnUiThread {
-          activity.requestScreenCapture()
-        }
+    if (enabled && !ScreenTimelapseAccessibilityService.isServiceConnected) {
+      activity.runOnUiThread {
+        activity.openAccessibilitySettings()
       }
-    } else {
-      val stopIntent = Intent(activity, ScreenTimelapseService::class.java).apply {
-        action = ScreenTimelapseService.ACTION_STOP
-      }
-      activity.startService(stopIntent)
     }
   }
 
   @JavascriptInterface
   fun generateVideoNow() {
-    val intent = Intent(activity, ScreenTimelapseService::class.java).apply {
-      action = ScreenTimelapseService.ACTION_GENERATE_NOW
-      putExtra(ScreenTimelapseService.EXTRA_DATE, ScreenTimelapseService.todayDateStr())
-    }
-    activity.startService(intent)
+    Thread {
+      val today = ScreenTimelapseAccessibilityService.todayDateStr()
+      ScreenTimelapseAccessibilityService.generateVideoForDate(activity, today)
+    }.start()
   }
 
   @JavascriptInterface
   fun openVideo(fileName: String) {
-    val file = File(ScreenTimelapseService.getVideosRootDir(activity), fileName)
+    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), fileName)
     if (!file.exists()) return
     val uri = FileProvider.getUriForFile(
       activity,
@@ -215,7 +178,7 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun deleteVideo(fileName: String) {
-    val file = File(ScreenTimelapseService.getVideosRootDir(activity), fileName)
+    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), fileName)
     if (file.exists()) {
       file.delete()
     }
