@@ -49,11 +49,28 @@ jobs:
         run: npx tauri android build --apk
 
       - name: Sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
+            KEYSTORE_PATH="/tmp/release.keystore"
+            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          else
+            keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_PATH="/tmp/debug.keystore"
+            KS_PASS="android"
+            KEY_PASS="android"
+            KEY_ALIAS="androiddebugkey"
+          fi
           UNSIGNED_APK="app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 "$UNSIGNED_APK" /tmp/app-aligned.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out /tmp/Telescopefish-Android-universal-release-signed.apk /tmp/app-aligned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$KEYSTORE_PATH" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KEY_ALIAS" --out /tmp/Telescopefish-Android-universal-release-signed.apk /tmp/app-aligned.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
