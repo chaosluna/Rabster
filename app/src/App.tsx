@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, Settings, Server, Sparkles } from 'lucide-react';
+import { RefreshCw, Settings, Server, Sparkles, BarChart3, Video } from 'lucide-react';
 import { fetchQuotas, loadSettings, saveSettings } from './api';
 import { AccountCard, AccountGroup } from './components/AccountCard';
 import { SettingsModal } from './components/SettingsModal';
+import { TimelapseTab } from './components/TimelapseTab';
 import { AppSettings, QuotaItem } from './types';
 import './App.css';
 
@@ -29,6 +30,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'quotas' | 'timelapse'>('quotas');
 
   const touchStartY = useRef<number | null>(null);
 
@@ -125,29 +127,54 @@ export default function App() {
         </div>
       </header>
 
-      <main className="dashboard-main">
-        {error && (
-          <div className="error-banner" role="alert">
-            <span>{error}</span>
-            <button type="button" onClick={() => setSettingsOpen(true)}>
-              Check Settings
-            </button>
-          </div>
-        )}
+      <nav className="tab-bar" aria-label="Main navigation">
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'quotas' ? 'tab-btn-active' : ''}`}
+          onClick={() => setActiveTab('quotas')}
+        >
+          <BarChart3 size={16} />
+          <span>Quotas</span>
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'timelapse' ? 'tab-btn-active' : ''}`}
+          onClick={() => setActiveTab('timelapse')}
+        >
+          <Video size={16} />
+          <span>屏幕延时</span>
+        </button>
+      </nav>
 
-        {!loading && quotas.length === 0 && !error ? (
-          <div className="empty-state">
-            <p>No quota data available.</p>
-            <button type="button" className="btn-primary" onClick={() => loadData(true)}>
-              Refresh
-            </button>
-          </div>
+      <main className="dashboard-main">
+        {activeTab === 'timelapse' ? (
+          <TimelapseTab />
         ) : (
-          <section className="account-list" aria-label="Account quota cards">
-            {groupQuotasByAccount(quotas).map((group) => (
-              <AccountCard key={group.account} group={group} />
-            ))}
-          </section>
+          <>
+            {error && (
+              <div className="error-banner" role="alert">
+                <span>{error}</span>
+                <button type="button" onClick={() => setSettingsOpen(true)}>
+                  Check Settings
+                </button>
+              </div>
+            )}
+
+            {!loading && quotas.length === 0 && !error ? (
+              <div className="empty-state">
+                <p>No quota data available.</p>
+                <button type="button" className="btn-primary" onClick={() => loadData(true)}>
+                  Refresh
+                </button>
+              </div>
+            ) : (
+              <section className="account-list" aria-label="Account quota cards">
+                {groupQuotasByAccount(quotas).map((group) => (
+                  <AccountCard key={group.account} group={group} />
+                ))}
+              </section>
+            )}
+          </>
         )}
       </main>
 
