@@ -1,15 +1,22 @@
 package com.chaosluna.app
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -95,6 +102,54 @@ class AndroidWidgetBridge(private val context: Context) {
 }
 
 class AndroidTimelapseBridge(private val activity: MainActivity) {
+  private fun safeFileName(name: String): String = File(name).name
+
+  private fun formatTimeFromFrameName(name: String): String {
+    // frame_HHmmss.jpg -> HH:mm:ss
+    val digits = name.removePrefix("frame_").removeSuffix(".jpg")
+    return if (digits.length == 6 && digits.all { it.isDigit() }) {
+      "${digits.substring(0, 2)}:${digits.substring(2, 4)}:${digits.substring(4, 6)}"
+    } else {
+      name
+    }
+  }
+
+  private fun openFileWithSystemViewer(file: File, mimeType: String, chooserTitle: String): Boolean {
+    if (!file.exists() || file.length() == 0L) return false
+    return try {
+      val uri = FileProvider.getUriForFile(
+        activity,
+        "${activity.packageName}.fileprovider",
+        file
+      )
+      activity.runOnUiThread {
+        try {
+          val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          try {
+            activity.startActivity(viewIntent)
+          } catch (_: ActivityNotFoundException) {
+            val chooser = Intent.createChooser(viewIntent, chooserTitle).apply {
+              addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(chooser)
+          }
+        } catch (e: Exception) {
+          e.printStackTrace()
+          TimelapseVideoEncoder.setStatusMessage(null, "无法打开文件：${e.message ?: "未找到可用播放器"}")
+        }
+      }
+      true
+    } catch (e: Exception) {
+      e.printStackTrace()
+      TimelapseVideoEncoder.setStatusMessage(null, "无法访问文件：${e.message ?: e.javaClass.simpleName}")
+      false
+    }
+  }
+
   @JavascriptInterface
   fun getStatus(): String {
     val prefs = activity.getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
@@ -104,6 +159,8 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
     val endMinute = prefs.getInt("timelapseEndMinute", 55)
     val today = ScreenTimelapseAccessibilityService.todayDateStr()
     val todayFrames = ScreenTimelapseAccessibilityService.getFrameCountForDate(activity, today)
+    val totalFrames = ScreenTimelapseAccessibilityService.getTotalFrameCount(activity)
+    val serviceConnected = ScreenTimelapseAccessibilityService.isServiceConnected
 
     val videosDir = ScreenTimelapseAccessibilityService.getVideosRootDir(activity)
     val videoFiles = videosDir.listFiles { f -> f.isFile && f.name.endsWith(".mp4") }
@@ -112,8 +169,13 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
 
     val videosJson = JSONArray()
     for (vf in videoFiles) {
+      val datePart = vf.name.removePrefix("timelapse_").removeSuffix(".mp4")
       val obj = JSONObject()
       obj.put("name", vf.name)
+      obj.put(
+        "date",
+        if (ScreenTimelapseAccessibilityService.isValidDateStr(datePart)) datePart else ""
+      )
       obj.put("sizeBytes", vf.length())
       obj.put("path", vf.absolutePath)
       videosJson.put(obj)
@@ -121,11 +183,18 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
 
     return JSONObject().apply {
       put("enabled", enabled)
-      put("running", enabled && ScreenTimelapseAccessibilityService.isServiceConnected)
+      put("serviceConnected", serviceConnected)
+      put("running", enabled && serviceConnected)
       put("intervalMinutes", intervalMinutes)
       put("endHour", endHour)
       put("endMinute", endMinute)
+      put("todayDate", today)
       put("todayFrames", todayFrames)
+      put("totalFrames", totalFrames)
+      put("encoding", TimelapseVideoEncoder.isEncoding)
+      put("encodingDate", TimelapseVideoEncoder.encodingDate ?: JSONObject.NULL)
+      put("lastMessage", TimelapseVideoEncoder.lastMessage ?: JSONObject.NULL)
+      put("lastError", TimelapseVideoEncoder.lastError ?: JSONObject.NULL)
       put("videos", videosJson)
     }.toString()
   }
@@ -153,34 +222,174 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
   }
 
   @JavascriptInterface
-  fun generateVideoNow() {
-    Thread {
-      val today = ScreenTimelapseAccessibilityService.todayDateStr()
-      ScreenTimelapseAccessibilityService.generateVideoForDate(activity, today)
-    }.start()
+  fun openAccessibilitySettings() {
+    activity.runOnUiThread {
+      activity.openAccessibilitySettings()
+    }
   }
 
   @JavascriptInterface
-  fun openVideo(fileName: String) {
-    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), fileName)
-    if (!file.exists()) return
-    val uri = FileProvider.getUriForFile(
-      activity,
-      "${activity.packageName}.fileprovider",
-      file
+  fun generateVideoNow(): Boolean {
+    val today = ScreenTimelapseAccessibilityService.todayDateStr()
+    return ScreenTimelapseAccessibilityService.generateVideoForDateAsync(activity, today)
+  }
+
+  @JavascriptInterface
+  fun generateVideoForDate(date: String): Boolean {
+    return ScreenTimelapseAccessibilityService.generateVideoForDateAsync(activity, date)
+  }
+
+  @JavascriptInterface
+  fun openVideo(fileName: String): Boolean {
+    val safeName = safeFileName(fileName)
+    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), safeName)
+    return openFileWithSystemViewer(file, "video/mp4", "选择播放器")
+  }
+
+  @JavascriptInterface
+  fun deleteVideo(fileName: String): Boolean {
+    val safeName = safeFileName(fileName)
+    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), safeName)
+    val deleted = if (file.exists()) file.delete() else false
+    TimelapseVideoEncoder.deleteVideoFromMediaStore(activity.applicationContext, safeName)
+    return deleted
+  }
+
+  @JavascriptInterface
+  fun getFrameGroups(): String {
+    val dates = ScreenTimelapseAccessibilityService.listFrameDates(activity)
+    val videosDir = ScreenTimelapseAccessibilityService.getVideosRootDir(activity)
+    val groups = JSONArray()
+
+    for (dateStr in dates) {
+      // Display newest frame first inside the gallery for quick inspection
+      val files = ScreenTimelapseAccessibilityService.listFrameFilesForDate(activity, dateStr)
+        .asReversed()
+      val videoFile = File(videosDir, "timelapse_$dateStr.mp4")
+      val filesJson = JSONArray()
+      for (f in files) {
+        filesJson.put(
+          JSONObject().apply {
+            put("name", f.name)
+            put("time", formatTimeFromFrameName(f.name))
+            put("sizeBytes", f.length())
+          }
+        )
+      }
+      groups.put(
+        JSONObject().apply {
+          put("date", dateStr)
+          put("count", files.size)
+          put("hasVideo", videoFile.exists() && videoFile.length() > 0L)
+          put("files", filesJson)
+        }
+      )
+    }
+    return groups.toString()
+  }
+
+  @JavascriptInterface
+  fun getFrameImageData(date: String, fileName: String, maxWidth: Int): String {
+    if (!ScreenTimelapseAccessibilityService.isValidDateStr(date)) return ""
+    val safeName = safeFileName(fileName)
+    if (!safeName.endsWith(".jpg")) return ""
+    val file = File(
+      File(ScreenTimelapseAccessibilityService.getFramesRootDir(activity), date),
+      safeName
     )
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-      setDataAndType(uri, "video/mp4")
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (!file.isFile || file.length() == 0L) return ""
+
+    return try {
+      val bytes = if (maxWidth <= 0) {
+        file.readBytes()
+      } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ""
+
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= maxWidth) {
+          sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+          inSampleSize = sampleSize
+          inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val bmp = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return ""
+        try {
+          val baos = ByteArrayOutputStream()
+          bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos)
+          baos.toByteArray()
+        } finally {
+          bmp.recycle()
+        }
+      }
+      "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    } catch (e: Exception) {
+      e.printStackTrace()
+      ""
     }
-    activity.startActivity(intent)
   }
 
   @JavascriptInterface
-  fun deleteVideo(fileName: String) {
-    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), fileName)
-    if (file.exists()) {
-      file.delete()
+  fun openFrame(date: String, fileName: String): Boolean {
+    if (!ScreenTimelapseAccessibilityService.isValidDateStr(date)) return false
+    val safeName = safeFileName(fileName)
+    val file = File(
+      File(ScreenTimelapseAccessibilityService.getFramesRootDir(activity), date),
+      safeName
+    )
+    return openFileWithSystemViewer(file, "image/jpeg", "查看图片")
+  }
+
+  @JavascriptInterface
+  fun deleteFrame(date: String, fileName: String): Boolean {
+    if (!ScreenTimelapseAccessibilityService.isValidDateStr(date)) return false
+    val safeName = safeFileName(fileName)
+    val dayDir = File(ScreenTimelapseAccessibilityService.getFramesRootDir(activity), date)
+    val file = File(dayDir, safeName)
+    val deleted = if (file.exists()) file.delete() else false
+    if (dayDir.listFiles()?.isEmpty() == true) {
+      dayDir.delete()
     }
+    return deleted
+  }
+
+  @JavascriptInterface
+  fun deleteFramesForDate(date: String): Boolean {
+    if (!ScreenTimelapseAccessibilityService.isValidDateStr(date)) return false
+    val dayDir = File(ScreenTimelapseAccessibilityService.getFramesRootDir(activity), date)
+    return if (dayDir.exists()) dayDir.deleteRecursively() else false
+  }
+
+  @JavascriptInterface
+  fun exportFramesToGallery(date: String): Boolean {
+    if (!ScreenTimelapseAccessibilityService.isValidDateStr(date)) return false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      TimelapseVideoEncoder.setStatusMessage(null, "导出到相册需要 Android 10 及以上系统")
+      return false
+    }
+    val frames = ScreenTimelapseAccessibilityService.listFrameFilesForDate(activity, date)
+    if (frames.isEmpty()) {
+      TimelapseVideoEncoder.setStatusMessage(null, "$date 暂无可导出的截图")
+      return false
+    }
+    TimelapseVideoEncoder.setStatusMessage("正在导出 $date 的 ${frames.size} 张截图到相册...")
+    val appContext = activity.applicationContext
+    Thread {
+      try {
+        val count = TimelapseVideoEncoder.exportImagesToMediaStore(appContext, date, frames)
+        val msg = if (count > 0) {
+          "已导出 $count 张新截图到 Pictures/RabsterTimelapse/$date"
+        } else {
+          "$date 的截图已全部存在于 Pictures/RabsterTimelapse/$date"
+        }
+        TimelapseVideoEncoder.setStatusMessage(msg, null)
+      } catch (e: Exception) {
+        e.printStackTrace()
+        TimelapseVideoEncoder.setStatusMessage(null, "导出截图失败：${e.message ?: e.javaClass.simpleName}")
+      }
+    }.start()
+    return true
   }
 }

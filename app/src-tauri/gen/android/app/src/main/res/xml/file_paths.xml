@@ -3,4 +3,5 @@
   <external-path name="my_images" path="." />
   <cache-path name="my_cache_images" path="." />
   <files-path name="timelapse_videos" path="timelapse_videos/" />
+  <files-path name="timelapse_frames" path="timelapse_frames/" />
 </paths>
