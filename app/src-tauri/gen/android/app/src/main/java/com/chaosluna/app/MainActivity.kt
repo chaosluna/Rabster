@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -23,6 +24,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : TauriActivity() {
+  private var attachedWebView: WebView? = null
+  private var overlayBackCallback: OnBackPressedCallback? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -30,8 +34,28 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    attachedWebView = webView
     webView.addJavascriptInterface(AndroidWidgetBridge(this), "AndroidWidgetBridge")
     webView.addJavascriptInterface(AndroidTimelapseBridge(this), "AndroidTimelapseBridge")
+
+    // Registered after WryActivity's default back callback so LIFO order gives overlays priority.
+    overlayBackCallback?.remove()
+    val callback = object : OnBackPressedCallback(false) {
+      override fun handleOnBackPressed() {
+        attachedWebView?.evaluateJavascript(
+          "window.dispatchEvent(new CustomEvent('rabster:back'));",
+          null
+        )
+      }
+    }
+    overlayBackCallback = callback
+    onBackPressedDispatcher.addCallback(this, callback)
+  }
+
+  fun setBackInterceptEnabled(enabled: Boolean) {
+    runOnUiThread {
+      overlayBackCallback?.isEnabled = enabled
+    }
   }
 
   fun openAccessibilitySettings() {
@@ -49,7 +73,10 @@ class AndroidWidgetBridge(private val context: Context) {
     serverAccessToken: String,
     reuseCacheOnError: Boolean = true
   ) {
-    val prefs = context.getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences(
+      ScreenTimelapseAccessibilityService.PREFS_NAME,
+      Context.MODE_PRIVATE
+    )
     prefs.edit()
       .putString("serverUrl", serverUrl)
       .putString("serverAccessToken", serverAccessToken)
@@ -104,16 +131,6 @@ class AndroidWidgetBridge(private val context: Context) {
 class AndroidTimelapseBridge(private val activity: MainActivity) {
   private fun safeFileName(name: String): String = File(name).name
 
-  private fun formatTimeFromFrameName(name: String): String {
-    // frame_HHmmss.jpg -> HH:mm:ss
-    val digits = name.removePrefix("frame_").removeSuffix(".jpg")
-    return if (digits.length == 6 && digits.all { it.isDigit() }) {
-      "${digits.substring(0, 2)}:${digits.substring(2, 4)}:${digits.substring(4, 6)}"
-    } else {
-      name
-    }
-  }
-
   private fun openFileWithSystemViewer(file: File, mimeType: String, chooserTitle: String): Boolean {
     if (!file.exists() || file.length() == 0L) return false
     return try {
@@ -151,13 +168,25 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
   }
 
   @JavascriptInterface
+  fun setBackIntercept(enabled: Boolean) {
+    activity.setBackInterceptEnabled(enabled)
+  }
+
+  @JavascriptInterface
   fun getStatus(): String {
-    val prefs = activity.getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
+    val prefs = activity.getSharedPreferences(
+      ScreenTimelapseAccessibilityService.PREFS_NAME,
+      Context.MODE_PRIVATE
+    )
     val enabled = prefs.getBoolean("timelapseEnabled", false)
-    val intervalMinutes = prefs.getInt("timelapseIntervalMinutes", 1)
-    val endHour = prefs.getInt("timelapseEndHour", 23)
-    val endMinute = prefs.getInt("timelapseEndMinute", 55)
-    val today = ScreenTimelapseAccessibilityService.todayDateStr()
+    val intervalSeconds = ScreenTimelapseAccessibilityService.getIntervalSeconds(activity)
+    val endHour = prefs.getInt("timelapseEndHour", 23).coerceIn(0, 23)
+    val endMinute = prefs.getInt("timelapseEndMinute", 55).coerceIn(0, 59)
+    val dayCutoffHour = ScreenTimelapseAccessibilityService.getDayCutoffHour(activity)
+    val dayCutoffMinute = ScreenTimelapseAccessibilityService.getDayCutoffMinute(activity)
+    val videoFps = ScreenTimelapseAccessibilityService.getVideoFps(activity)
+
+    val today = ScreenTimelapseAccessibilityService.todayDateStr(activity)
     val todayFrames = ScreenTimelapseAccessibilityService.getFrameCountForDate(activity, today)
     val totalFrames = ScreenTimelapseAccessibilityService.getTotalFrameCount(activity)
     val serviceConnected = ScreenTimelapseAccessibilityService.isServiceConnected
@@ -185,9 +214,12 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
       put("enabled", enabled)
       put("serviceConnected", serviceConnected)
       put("running", enabled && serviceConnected)
-      put("intervalMinutes", intervalMinutes)
+      put("intervalSeconds", intervalSeconds)
       put("endHour", endHour)
       put("endMinute", endMinute)
+      put("dayCutoffHour", dayCutoffHour)
+      put("dayCutoffMinute", dayCutoffMinute)
+      put("videoFps", videoFps)
       put("todayDate", today)
       put("todayFrames", todayFrames)
       put("totalFrames", totalFrames)
@@ -202,17 +234,32 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
   @JavascriptInterface
   fun saveConfig(
     enabled: Boolean,
-    intervalMinutes: Int,
+    intervalSeconds: Int,
     endHour: Int,
-    endMinute: Int
+    endMinute: Int,
+    dayCutoffHour: Int,
+    dayCutoffMinute: Int,
+    videoFps: Int
   ) {
-    val prefs = activity.getSharedPreferences("telescopefish_prefs", Context.MODE_PRIVATE)
+    val safeInterval = intervalSeconds.coerceIn(
+      ScreenTimelapseAccessibilityService.MIN_INTERVAL_SECONDS,
+      ScreenTimelapseAccessibilityService.MAX_INTERVAL_SECONDS
+    )
+    val prefs = activity.getSharedPreferences(
+      ScreenTimelapseAccessibilityService.PREFS_NAME,
+      Context.MODE_PRIVATE
+    )
     prefs.edit()
       .putBoolean("timelapseEnabled", enabled)
-      .putInt("timelapseIntervalMinutes", intervalMinutes.coerceIn(1, 60))
+      .putInt("timelapseIntervalSeconds", safeInterval)
       .putInt("timelapseEndHour", endHour.coerceIn(0, 23))
       .putInt("timelapseEndMinute", endMinute.coerceIn(0, 59))
+      .putInt("timelapseDayCutoffHour", dayCutoffHour.coerceIn(0, 23))
+      .putInt("timelapseDayCutoffMinute", dayCutoffMinute.coerceIn(0, 59))
+      .putInt("timelapseVideoFps", videoFps.coerceIn(1, 30))
       .apply()
+
+    ScreenTimelapseAccessibilityService.rescheduleActiveService()
 
     if (enabled && !ScreenTimelapseAccessibilityService.isServiceConnected) {
       activity.runOnUiThread {
@@ -230,7 +277,7 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun generateVideoNow(): Boolean {
-    val today = ScreenTimelapseAccessibilityService.todayDateStr()
+    val today = ScreenTimelapseAccessibilityService.todayDateStr(activity)
     return ScreenTimelapseAccessibilityService.generateVideoForDateAsync(activity, today)
   }
 
@@ -244,6 +291,41 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
     val safeName = safeFileName(fileName)
     val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), safeName)
     return openFileWithSystemViewer(file, "video/mp4", "选择播放器")
+  }
+
+  @JavascriptInterface
+  fun shareVideo(fileName: String): Boolean {
+    val safeName = safeFileName(fileName)
+    val file = File(ScreenTimelapseAccessibilityService.getVideosRootDir(activity), safeName)
+    if (!file.exists() || file.length() == 0L) return false
+    return try {
+      val uri = FileProvider.getUriForFile(
+        activity,
+        "${activity.packageName}.fileprovider",
+        file
+      )
+      activity.runOnUiThread {
+        try {
+          val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          val chooser = Intent.createChooser(sendIntent, "分享视频").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          activity.startActivity(chooser)
+        } catch (e: Exception) {
+          e.printStackTrace()
+          TimelapseVideoEncoder.setStatusMessage(null, "分享失败：${e.message ?: e.javaClass.simpleName}")
+        }
+      }
+      true
+    } catch (e: Exception) {
+      e.printStackTrace()
+      false
+    }
   }
 
   @JavascriptInterface
@@ -262,16 +344,19 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
     val groups = JSONArray()
 
     for (dateStr in dates) {
-      // Display newest frame first inside the gallery for quick inspection
+      // Chronological ascending order from service, reversed so newest is first by default
       val files = ScreenTimelapseAccessibilityService.listFrameFilesForDate(activity, dateStr)
         .asReversed()
       val videoFile = File(videosDir, "timelapse_$dateStr.mp4")
       val filesJson = JSONArray()
       for (f in files) {
+        val (timeLabel, isNextDay) =
+          ScreenTimelapseAccessibilityService.formatFrameTimeLabel(dateStr, f.name)
         filesJson.put(
           JSONObject().apply {
             put("name", f.name)
-            put("time", formatTimeFromFrameName(f.name))
+            put("time", timeLabel)
+            put("isNextDay", isNextDay)
             put("sizeBytes", f.length())
           }
         )

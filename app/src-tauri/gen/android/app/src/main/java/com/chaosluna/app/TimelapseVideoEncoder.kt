@@ -30,7 +30,7 @@ data class EncodeResult(
 
 object TimelapseVideoEncoder {
   private const val MIME_TYPE = "video/avc"
-  const val FPS = 4
+  const val DEFAULT_FPS = 4
   private const val BIT_RATE = 2_000_000
   private const val I_FRAME_INTERVAL = 1
   private const val VIDEO_FOLDER = "RabsterTimelapse"
@@ -64,24 +64,26 @@ object TimelapseVideoEncoder {
     dateStr: String,
     frameFiles: List<File>,
     outputFile: File,
-    exportToGallery: Boolean = true
+    exportToGallery: Boolean = true,
+    fps: Int = DEFAULT_FPS
   ): Boolean {
     if (!encodingLock.compareAndSet(false, true)) {
       return false
     }
+    val safeFps = fps.coerceIn(1, 30)
     isEncoding = true
     encodingDate = dateStr
     lastError = null
-    lastMessage = "正在合成 $dateStr 的视频（${frameFiles.size} 张截图）..."
+    lastMessage = "正在合成 $dateStr 的视频（${frameFiles.size} 张 · ${safeFps}fps）..."
 
     val appContext = context.applicationContext
     Thread {
       try {
-        val result = encodeFramesToMp4(appContext, frameFiles, outputFile, exportToGallery)
+        val result = encodeFramesToMp4(appContext, frameFiles, outputFile, exportToGallery, safeFps)
         if (result.success) {
           val sec = String.format(java.util.Locale.US, "%.1f", result.durationMs / 1000.0)
           lastError = null
-          lastMessage = "已生成 $dateStr 视频（${result.frameCount} 张，约 ${sec}s），已同步至 Movies/$VIDEO_FOLDER"
+          lastMessage = "已生成 $dateStr 视频（${result.frameCount} 张 · ${safeFps}fps · 约 ${sec}s），已同步至 Movies/$VIDEO_FOLDER"
         } else {
           lastMessage = null
           lastError = "合成 $dateStr 视频失败：${result.errorMessage ?: "未知错误"}"
@@ -103,8 +105,10 @@ object TimelapseVideoEncoder {
     context: Context,
     frameFiles: List<File>,
     outputFile: File,
-    exportToGallery: Boolean = true
+    exportToGallery: Boolean = true,
+    fps: Int = DEFAULT_FPS
   ): EncodeResult {
+    val safeFps = fps.coerceIn(1, 30)
     val validFrames = frameFiles.filter { it.isFile && it.length() > 0 }
     if (validFrames.isEmpty()) {
       return EncodeResult(false, 0, 0L, "没有可用的截图文件")
@@ -132,7 +136,7 @@ object TimelapseVideoEncoder {
     // Ensure a 1-frame capture still produces a 1s playable MP4,
     // and duplicate the final frame once so it stays visible for a full frame tick.
     val framesToEncode = when (validFrames.size) {
-      1 -> List(FPS) { validFrames[0] }
+      1 -> List(safeFps.coerceAtLeast(2)) { validFrames[0] }
       else -> validFrames + validFrames.last()
     }
 
@@ -148,7 +152,7 @@ object TimelapseVideoEncoder {
     var writtenSamples = 0
     var encodeSucceeded = false
     var errorMsg: String? = null
-    val frameDurationUs = 1_000_000L / FPS
+    val frameDurationUs = 1_000_000L / safeFps
 
     try {
       val format = MediaFormat.createVideoFormat(MIME_TYPE, width, height).apply {
@@ -157,7 +161,7 @@ object TimelapseVideoEncoder {
           MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
         )
         setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
-        setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+        setInteger(MediaFormat.KEY_FRAME_RATE, safeFps)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
@@ -285,7 +289,7 @@ object TimelapseVideoEncoder {
       }
     }
 
-    val durationMs = (writtenSamples * 1000L) / FPS
+    val durationMs = (writtenSamples * 1000L) / safeFps
     if (exportToGallery && outputFile.exists()) {
       copyVideoToMediaStore(context, outputFile, durationMs)
     }

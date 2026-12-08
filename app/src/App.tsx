@@ -4,6 +4,7 @@ import { fetchQuotas, loadSettings, saveSettings } from './api';
 import { AccountCard, AccountGroup } from './components/AccountCard';
 import { SettingsModal } from './components/SettingsModal';
 import { TimelapseTab } from './components/TimelapseTab';
+import { pushBackHandler } from './androidBack';
 import { AppSettings, QuotaItem } from './types';
 import './App.css';
 
@@ -56,6 +57,11 @@ export default function App() {
     loadData(false);
   }, [loadData]);
 
+  useEffect(() => {
+    if (!settingsOpen) return;
+    return pushBackHandler(() => setSettingsOpen(false));
+  }, [settingsOpen]);
+
   const handleSaveSettings = (next: AppSettings) => {
     saveSettings(next);
     setSettings(next);
@@ -63,6 +69,10 @@ export default function App() {
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (activeTab !== 'quotas' || settingsOpen) {
+      touchStartY.current = null;
+      return;
+    }
     if (window.scrollY === 0) {
       touchStartY.current = e.touches[0].clientY;
     }
@@ -72,7 +82,7 @@ export default function App() {
     if (touchStartY.current === null) return;
     const delta = e.changedTouches[0].clientY - touchStartY.current;
     touchStartY.current = null;
-    if (delta > 72 && !loading) {
+    if (activeTab === 'quotas' && !settingsOpen && delta > 72 && !loading) {
       loadData(true);
     }
   };
