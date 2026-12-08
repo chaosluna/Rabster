@@ -96,14 +96,26 @@ export class AgyMultiAccountProvider implements QuotaProvider {
         }
 
         try {
-          const { stdout } = await execFileAsync(
-            agyBin,
-            ['-p', '/usage', '--output-format', 'json'],
-            {
-              timeout: 20000,
-              env: { ...process.env, HOME: homeDir },
-            },
-          );
+          let stdout = '';
+          let lastErr: unknown;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const res = await execFileAsync(
+                agyBin,
+                ['-p', '/usage', '--output-format', 'json'],
+                {
+                  timeout: 60000,
+                  env: { ...process.env, HOME: homeDir },
+                },
+              );
+              stdout = res.stdout;
+              lastErr = undefined;
+              break;
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+          if (lastErr) throw lastErr;
 
           const parsed = JSON.parse(stdout) as AgyUsageResponse;
           const groups = parsed.command?.data?.groups ?? [];
