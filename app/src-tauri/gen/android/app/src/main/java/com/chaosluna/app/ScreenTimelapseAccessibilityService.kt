@@ -200,25 +200,31 @@ class ScreenTimelapseAccessibilityService : AccessibilityService() {
   private val captureRunnable = object : Runnable {
     override fun run() {
       if (!isServiceConnected) return
-      val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-      val enabled = prefs.getBoolean("timelapseEnabled", false)
-      val intervalSec = getIntervalSeconds(this@ScreenTimelapseAccessibilityService)
-      val intervalMs = intervalSec * 1000L
+      try {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val enabled = prefs.getBoolean("timelapseEnabled", false)
+        val intervalSec = getIntervalSeconds(this@ScreenTimelapseAccessibilityService)
+        val intervalMs = intervalSec * 1000L
 
-      if (enabled) {
-        checkAutoEncoding()
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        isScreenOn = pm.isInteractive
-        val now = System.currentTimeMillis()
-        val minGapMs = (intervalMs - 300L).coerceAtLeast(1_500L)
-        if (isScreenOn && (lastCaptureMs == 0L || now - lastCaptureMs >= minGapMs)) {
-          captureOnce()
+        if (enabled) {
+          checkAutoEncoding()
+          val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+          isScreenOn = pm.isInteractive
+          val now = System.currentTimeMillis()
+          val minGapMs = (intervalMs - 300L).coerceAtLeast(1_500L)
+          if (isScreenOn && (lastCaptureMs == 0L || now - lastCaptureMs >= minGapMs)) {
+            captureOnce()
+          }
         }
-      }
 
-      val nextDelay = if (enabled) intervalMs else 10_000L
-      mainHandler.removeCallbacks(this)
-      mainHandler.postDelayed(this, nextDelay)
+        val nextDelay = if (enabled) intervalMs else 10_000L
+        mainHandler.removeCallbacks(this)
+        mainHandler.postDelayed(this, nextDelay)
+      } catch (t: Throwable) {
+        t.printStackTrace()
+        mainHandler.removeCallbacks(this)
+        mainHandler.postDelayed(this, 10_000L)
+      }
     }
   }
 
@@ -297,11 +303,13 @@ class ScreenTimelapseAccessibilityService : AccessibilityService() {
               } else {
                 null
               }
-            } catch (e: Exception) {
-              e.printStackTrace()
+            } catch (t: Throwable) {
+              t.printStackTrace()
               null
             } finally {
-              hardwareBuffer.close()
+              try {
+                hardwareBuffer.close()
+              } catch (_: Throwable) {}
             }
 
             if (softBitmap == null) return
@@ -349,8 +357,8 @@ class ScreenTimelapseAccessibilityService : AccessibilityService() {
         tmpFile.copyTo(outFile, overwrite = true)
         tmpFile.delete()
       }
-    } catch (e: Exception) {
-      e.printStackTrace()
+    } catch (t: Throwable) {
+      t.printStackTrace()
     } finally {
       if (!scaled.isRecycled) {
         scaled.recycle()

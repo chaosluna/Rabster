@@ -64,6 +64,30 @@ class MainActivity : TauriActivity() {
     }
     startActivity(intent)
   }
+
+  fun isIgnoringBatteryOptimizations(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return true
+    return pm.isIgnoringBatteryOptimizations(packageName)
+  }
+
+  fun requestIgnoreBatteryOptimizations() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    try {
+      val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        data = android.net.Uri.parse("package:$packageName")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      startActivity(intent)
+    } catch (_: Exception) {
+      try {
+        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(fallback)
+      } catch (_: Exception) {}
+    }
+  }
 }
 
 class AndroidWidgetBridge(private val context: Context) {
@@ -213,6 +237,7 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
     return JSONObject().apply {
       put("enabled", enabled)
       put("serviceConnected", serviceConnected)
+      put("ignoringBatteryOptimizations", activity.isIgnoringBatteryOptimizations())
       put("running", enabled && serviceConnected)
       put("intervalSeconds", intervalSeconds)
       put("endHour", endHour)
@@ -272,6 +297,13 @@ class AndroidTimelapseBridge(private val activity: MainActivity) {
   fun openAccessibilitySettings() {
     activity.runOnUiThread {
       activity.openAccessibilitySettings()
+    }
+  }
+
+  @JavascriptInterface
+  fun requestIgnoreBatteryOptimizations() {
+    activity.runOnUiThread {
+      activity.requestIgnoreBatteryOptimizations()
     }
   }
 

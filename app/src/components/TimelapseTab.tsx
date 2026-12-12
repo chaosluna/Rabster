@@ -29,6 +29,7 @@ interface TimelapseVideo {
 interface TimelapseStatus {
   enabled: boolean;
   serviceConnected?: boolean;
+  ignoringBatteryOptimizations?: boolean;
   running: boolean;
   intervalSeconds: number;
   endHour: number;
@@ -73,6 +74,7 @@ interface AndroidTimelapseBridgeApi {
     videoFps: number,
   ) => void;
   openAccessibilitySettings?: () => void;
+  requestIgnoreBatteryOptimizations?: () => void;
   generateVideoNow: () => boolean | void;
   generateVideoForDate?: (date: string) => boolean | void;
   openVideo: (fileName: string) => boolean | void;
@@ -855,6 +857,20 @@ export function TimelapseTab() {
             >
               <Settings size={13} />
               <span>去开启</span>
+            </button>
+          </div>
+        )}
+
+        {isAndroid && status.enabled && status.ignoringBatteryOptimizations === false && (
+          <div className="timelapse-warn-banner">
+            <span>建议关闭电池优化（允许后台运行），防止无障碍服务被系统清理报错。</span>
+            <button
+              type="button"
+              className="btn-secondary btn-xs"
+              onClick={() => bridge?.requestIgnoreBatteryOptimizations?.()}
+            >
+              <Settings size={13} />
+              <span>去设置</span>
             </button>
           </div>
         )}
