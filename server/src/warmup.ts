@@ -2,6 +2,11 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import {
+  fetchCodexUsage,
+  getCodexAuthPath,
+  type CodexUsageResponse,
+} from './providers/codex.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -82,9 +87,50 @@ export function shouldWarmupUsage(usage: AgyUsageResponse, nowMs: number = Date.
   return false;
 }
 
+export function shouldWarmupCodexUsage(usage: CodexUsageResponse, nowMs: number = Date.now()): boolean {
+  const windows = [usage.rate_limit?.primary_window, usage.rate_limit?.secondary_window].filter(
+    (w): w is NonNullable<typeof w> => w != null,
+  );
+  for (const win of windows) {
+    if (win.used_percent !== 0) continue;
+    if (!win.reset_at || win.reset_at * 1000 <= nowMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface WarmupCycleOptions {
   accountsDir?: string;
   agyBin?: string;
+  codexAuthPath?: string;
+  codexBin?: string;
+}
+
+export async function runCodexWarmupCycle(options: WarmupCycleOptions = {}): Promise<void> {
+  const authPath = options.codexAuthPath ?? getCodexAuthPath();
+  const codexBin = options.codexBin ?? (process.env.CODEX_BIN || '/usr/local/bin/codex');
+
+  if (!existsSync(authPath)) {
+    return;
+  }
+
+  try {
+    const usage = await fetchCodexUsage(authPath);
+    if (!shouldWarmupCodexUsage(usage)) {
+      console.log('[warmup] codex: skipped (window not eligible)');
+      return;
+    }
+
+    const result = await execFileAsync(codexBin, ['exec', 'hi'], {
+      timeout: 60_000,
+    });
+    const preview = result.stdout.trim().slice(0, 120);
+    console.log(`[warmup] codex: triggered warmup -> ${preview || '(ok)'}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[warmup] codex: failed (${message})`);
+  }
 }
 
 export async function runWarmupCycle(options: WarmupCycleOptions = {}): Promise<void> {
@@ -136,6 +182,8 @@ export async function runWarmupCycle(options: WarmupCycleOptions = {}): Promise<
       console.error(`[warmup] ${account}: failed (${message})`);
     }
   }
+
+  await runCodexWarmupCycle(options);
 }
 
 export interface WarmupSchedulerOptions extends WarmupCycleOptions {
