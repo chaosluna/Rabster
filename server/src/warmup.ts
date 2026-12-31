@@ -125,9 +125,11 @@ export async function runCodexWarmupCycle(options: WarmupCycleOptions = {}): Pro
       return;
     }
 
-    const result = await execFileAsync(codexBin, ['exec', 'hi'], {
+    const proc = execFileAsync(codexBin, ['exec', '--skip-git-repo-check', 'hi'], {
       timeout: 60_000,
     });
+    proc.child.stdin?.end();
+    const result = await proc;
     const preview = result.stdout.trim().slice(0, 120);
     console.log(`[warmup] codex: triggered warmup -> ${preview || '(ok)'}`);
   } catch (err) {
