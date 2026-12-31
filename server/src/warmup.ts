@@ -91,13 +91,16 @@ export function shouldWarmupCodexUsage(usage: CodexUsageResponse, nowMs: number 
   const windows = [usage.rate_limit?.primary_window, usage.rate_limit?.secondary_window].filter(
     (w): w is NonNullable<typeof w> => w != null,
   );
-  for (const win of windows) {
-    if (win.used_percent !== 0) continue;
-    if (!win.reset_at || win.reset_at * 1000 <= nowMs) {
-      return true;
-    }
+  const fiveHourWindow = windows.find((w) => w.limit_window_seconds === 18_000);
+  if (!fiveHourWindow) {
+    // No explicit 5h window reported (e.g. only weekly primary_window present),
+    // trigger warmup so the 5h window starts if applicable.
+    return true;
   }
-  return false;
+  if (fiveHourWindow.used_percent !== 0) {
+    return false;
+  }
+  return !fiveHourWindow.reset_at || fiveHourWindow.reset_at * 1000 <= nowMs;
 }
 
 export interface WarmupCycleOptions {
