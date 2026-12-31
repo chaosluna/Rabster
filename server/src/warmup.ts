@@ -187,8 +187,6 @@ export async function runWarmupCycle(options: WarmupCycleOptions = {}): Promise<
       console.error(`[warmup] ${account}: failed (${message})`);
     }
   }
-
-  await runCodexWarmupCycle(options);
 }
 
 export interface WarmupSchedulerOptions extends WarmupCycleOptions {
